@@ -6,15 +6,20 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from clip.api.routes import app, db as app_db
+from clip.adapters.database import Database
+from clip.api.routes import app
+from clip.config import Settings
 
 
 @pytest_asyncio.fixture(autouse=True)
 async def setup_db() -> None:
-    """Ensure the app database is connected and clean before each test."""
-    if app_db._db is None:
-        await app_db.connect()
-    # Clean up tables for isolation
+    """Use in-memory database for integration tests."""
+    from clip.api.routes import db as app_db, clip_service
+    # Reconfigure with in-memory DB
+    app_db._db_path = ":memory:"
+    app_db._db = None
+    await app_db.connect()
+    # Clean up
     await app_db.db.execute("DELETE FROM clicks")
     await app_db.db.execute("DELETE FROM links")
     await app_db.db.commit()
@@ -48,6 +53,7 @@ async def test_create_link(client: AsyncClient) -> None:
     assert "short_url" in data
     assert data["url"] == "https://example.com/very/long/path"
     assert data["clicks"] == 0
+    assert data["expiry_type"] == "permanent"
 
 
 @pytest.mark.asyncio
@@ -67,6 +73,37 @@ async def test_create_link_duplicate_slug(client: AsyncClient) -> None:
     await client.post("/api/links", json={"url": "https://a.com", "slug": "dup"})
     resp = await client.post("/api/links", json={"url": "https://b.com", "slug": "dup"})
     assert resp.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_create_link_with_time_expiry(client: AsyncClient) -> None:
+    """Creating a link with time expiry sets fields correctly."""
+    resp = await client.post("/api/links", json={
+        "url": "https://example.com",
+        "slug": "timeexp",
+        "expiry_type": "time",
+        "expiry_hours": 24,
+    })
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["expiry_type"] == "time"
+    assert data["expiry_hours"] == 24
+    assert data["expires_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_create_link_with_click_expiry(client: AsyncClient) -> None:
+    """Creating a link with click expiry sets fields correctly."""
+    resp = await client.post("/api/links", json={
+        "url": "https://example.com",
+        "slug": "clickexp",
+        "expiry_type": "clicks",
+        "max_clicks": 10,
+    })
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["expiry_type"] == "clicks"
+    assert data["max_clicks"] == 10
 
 
 @pytest.mark.asyncio
@@ -99,6 +136,55 @@ async def test_redirect_and_click_tracking(client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
+async def test_expired_time_link_returns_410(client: AsyncClient) -> None:
+    """Expired time-based link returns 410 Gone."""
+    from clip.api.routes import db as app_db
+    create_resp = await client.post("/api/links", json={
+        "url": "https://example.com",
+        "slug": "expired",
+        "expiry_type": "time",
+        "expiry_hours": 1,
+    })
+    assert create_resp.status_code == 200
+
+    # Backdate the expiry
+    from datetime import datetime, timedelta
+    old_time = (datetime.now() - timedelta(hours=2)).isoformat()
+    await app_db.db.execute(
+        "UPDATE links SET expires_at = ? WHERE slug = ?",
+        (old_time, "expired"),
+    )
+    await app_db.db.commit()
+
+    resp = await client.get("/expired")
+    assert resp.status_code == 410
+
+
+@pytest.mark.asyncio
+async def test_expired_click_link_returns_410(client: AsyncClient) -> None:
+    """Click-exhausted link returns 410 Gone."""
+    from clip.api.routes import db as app_db
+    create_resp = await client.post("/api/links", json={
+        "url": "https://example.com",
+        "slug": "clickgone",
+        "expiry_type": "clicks",
+        "max_clicks": 1,
+    })
+    assert create_resp.status_code == 200
+    link_id = create_resp.json()["id"]
+
+    # Set clicks to max
+    await app_db.db.execute(
+        "UPDATE links SET clicks = 1 WHERE id = ?",
+        (link_id,),
+    )
+    await app_db.db.commit()
+
+    resp = await client.get("/clickgone")
+    assert resp.status_code == 410
+
+
+@pytest.mark.asyncio
 async def test_get_clicks(client: AsyncClient) -> None:
     """Click analytics endpoint returns stats."""
     create_resp = await client.post("/api/links", json={"url": "https://example.com"})
@@ -111,6 +197,19 @@ async def test_get_clicks(client: AsyncClient) -> None:
     data = resp.json()
     assert data["total"] == 1
     assert "stats" in data
+
+
+@pytest.mark.asyncio
+async def test_get_qr_code(client: AsyncClient) -> None:
+    """QR code endpoint returns QR image URL."""
+    await client.post("/api/links", json={"url": "https://example.com", "slug": "qrtest"})
+
+    resp = await client.get("/api/links/qrtest/qr")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "qr_url" in data
+    assert "chart.googleapis.com" in data["qr_url"]
+    assert data["slug"] == "qrtest"
 
 
 @pytest.mark.asyncio

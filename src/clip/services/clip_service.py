@@ -5,11 +5,12 @@ from __future__ import annotations
 import logging
 import secrets
 import string
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from user_agents import parse
 
-from clip.exceptions import ConflictError
+from clip.exceptions import ConflictError, GoneError
 
 if TYPE_CHECKING:
     from clip.adapters.database import Database
@@ -46,7 +47,13 @@ class ClipService:
         self._max_slug_length = max_slug_length
 
     async def create_link(
-        self, url: str, slug: str | None = None, title: str | None = None
+        self,
+        url: str,
+        slug: str | None = None,
+        title: str | None = None,
+        expiry_type: str = "permanent",
+        expiry_hours: int | None = None,
+        max_clicks: int | None = None,
     ) -> dict[str, Any]:
         """Create a shortened link."""
         if slug:
@@ -57,17 +64,24 @@ class ClipService:
             for attempt in range(1, max_attempts + 1):
                 slug = generate_slug()
                 try:
-                    return await self._db.create_link(slug, url, title)
+                    return await self._db.create_link(
+                        slug, url, title, expiry_type, expiry_hours, max_clicks
+                    )
                 except ConflictError:
                     if attempt == max_attempts:
                         raise
                     logger.warning("Slug collision, retrying (%d/%d)", attempt, max_attempts)
 
-        return await self._db.create_link(slug, url, title)
+        return await self._db.create_link(
+            slug, url, title, expiry_type, expiry_hours, max_clicks
+        )
 
     async def get_link(self, slug: str) -> dict[str, Any]:
-        """Get link by slug."""
-        return await self._db.get_link_by_slug(slug)
+        """Get link by slug, checking expiry."""
+        link = await self._db.get_link_by_slug(slug)
+        if link.get("is_expired"):
+            raise GoneError(f"Link '{slug}' has expired")
+        return link
 
     async def record_click(
         self,
@@ -110,3 +124,11 @@ class ClipService:
         """Delete a link."""
         await self._db.delete_link(slug)
         logger.info("Deleted link %s", slug)
+
+    async def get_qr_code_url(self, slug: str) -> str:
+        """Get the QR code URL for a link."""
+        short_url = f"{self._base_url}/{slug}"
+        # Generate QR code using Google's chart API (free, no deps)
+        import urllib.parse
+        encoded = urllib.parse.quote(short_url, safe='')
+        return f"https://chart.googleapis.com/chart?cht=qr&chs=300x300&chld=H|0&chl={encoded}"

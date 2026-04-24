@@ -13,8 +13,13 @@ from fastapi.staticfiles import StaticFiles
 
 from clip.adapters.database import Database
 from clip.config import Settings
-from clip.domain.models import LinkCreateRequest, LinkListResponse, LinkResponse
-from clip.exceptions import ClipError, ConflictError, NotFoundError
+from clip.domain.models import (
+    LinkCreateRequest,
+    LinkListResponse,
+    LinkResponse,
+    QRCodeResponse,
+)
+from clip.exceptions import ClipError, ConflictError, GoneError, NotFoundError
 from clip.logging import get_logger, setup_logging
 from clip.services.clip_service import ClipService
 
@@ -41,7 +46,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 app = FastAPI(
     title="Clip",
     description="Self-hosted URL shortener with analytics",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -49,7 +54,7 @@ app = FastAPI(
 @app.exception_handler(ClipError)
 async def clip_error_handler(_request: Request, exc: ClipError) -> JSONResponse:
     """Handle application-specific errors."""
-    status = 404 if isinstance(exc, NotFoundError) else 409 if isinstance(exc, ConflictError) else 400
+    status = 404 if isinstance(exc, NotFoundError) else 409 if isinstance(exc, ConflictError) else 410 if isinstance(exc, GoneError) else 400
     logger.warning("Clip error (%d): %s", status, exc)
     return JSONResponse(status_code=status, content={"error": str(exc)})
 
@@ -66,6 +71,24 @@ async def health() -> dict[str, str]:
 # ── Link Management ──────────────────────────────────────────────────
 
 
+def _link_response(result: dict[str, Any]) -> LinkResponse:
+    """Build a LinkResponse from raw dict."""
+    return LinkResponse(
+        id=result["id"],
+        slug=result["slug"],
+        url=result["url"],
+        short_url=f"{settings.base_url}/{result['slug']}",
+        title=result.get("title"),
+        created_at=result["created_at"],
+        clicks=result["clicks"],
+        expiry_type=result.get("expiry_type", "permanent"),
+        expiry_hours=result.get("expiry_hours"),
+        max_clicks=result.get("max_clicks"),
+        expires_at=result.get("expires_at"),
+        is_expired=result.get("is_expired", False),
+    )
+
+
 @app.post("/api/links")
 async def create_link(payload: LinkCreateRequest) -> LinkResponse:
     """Create a new shortened link."""
@@ -73,16 +96,11 @@ async def create_link(payload: LinkCreateRequest) -> LinkResponse:
         url=str(payload.url),
         slug=payload.slug,
         title=payload.title,
+        expiry_type=payload.expiry_type,
+        expiry_hours=payload.expiry_hours,
+        max_clicks=payload.max_clicks,
     )
-    return LinkResponse(
-        id=result["id"],
-        slug=result["slug"],
-        url=result["url"],
-        short_url=f"{settings.base_url}/{result['slug']}",
-        title=result["title"],
-        created_at=result["created_at"],
-        clicks=result["clicks"],
-    )
+    return _link_response(result)
 
 
 @app.get("/api/links")
@@ -93,18 +111,7 @@ async def list_links(
     """List all shortened links."""
     links, total = await clip_service.get_links(offset, limit)
     return LinkListResponse(
-        links=[
-            LinkResponse(
-                id=link["id"],
-                slug=link["slug"],
-                url=link["url"],
-                short_url=f"{settings.base_url}/{link['slug']}",
-                title=link["title"],
-                created_at=link["created_at"],
-                clicks=link["clicks"],
-            )
-            for link in links
-        ],
+        links=[_link_response(link) for link in links],
         total=total,
         offset=offset,
         limit=limit,
@@ -115,15 +122,7 @@ async def list_links(
 async def get_link(slug: str) -> LinkResponse:
     """Get link details by slug."""
     result = await clip_service.get_link(slug)
-    return LinkResponse(
-        id=result["id"],
-        slug=result["slug"],
-        url=result["url"],
-        short_url=f"{settings.base_url}/{result['slug']}",
-        title=result["title"],
-        created_at=result["created_at"],
-        clicks=result["clicks"],
-    )
+    return _link_response(result)
 
 
 @app.delete("/api/links/{slug}")
@@ -131,6 +130,21 @@ async def delete_link(slug: str) -> dict[str, str]:
     """Delete a shortened link."""
     await clip_service.delete_link(slug)
     return {"status": "deleted"}
+
+
+# ── QR Code ──────────────────────────────────────────────────────────
+
+
+@app.get("/api/links/{slug}/qr")
+async def get_qr_code(slug: str) -> QRCodeResponse:
+    """Get QR code for a shortened link."""
+    link = await clip_service.get_link(slug)
+    qr_url = await clip_service.get_qr_code_url(slug)
+    return QRCodeResponse(
+        slug=slug,
+        qr_url=qr_url,
+        short_url=f"{settings.base_url}/{slug}",
+    )
 
 
 # ── Analytics ────────────────────────────────────────────────────────

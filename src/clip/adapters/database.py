@@ -22,7 +22,11 @@ CREATE TABLE IF NOT EXISTS links (
     url TEXT NOT NULL,
     title TEXT,
     created_at TEXT NOT NULL,
-    clicks INTEGER NOT NULL DEFAULT 0
+    clicks INTEGER NOT NULL DEFAULT 0,
+    expiry_type TEXT NOT NULL DEFAULT 'permanent',
+    expiry_hours INTEGER,
+    max_clicks INTEGER,
+    expires_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS clicks (
@@ -57,11 +61,36 @@ class Database:
         if self._db is not None:
             await self.close()
         self._db = await aiosqlite.connect(self._db_path)
-        await self._db.execute("PRAGMA journal_mode=WAL")
-        await self._db.execute("PRAGMA foreign_keys=ON")
-        await self._db.executescript(_SCHEMA)
-        await self._db.commit()
+        await self.db.execute("PRAGMA journal_mode=WAL")
+        await self.db.execute("PRAGMA foreign_keys=ON")
+        await self.db.executescript(_SCHEMA)
+        await self._migrate_expiry_columns()
+        # Create index after migration ensures column exists
+        await self.db.execute("CREATE INDEX IF NOT EXISTS idx_links_expires_at ON links(expires_at)")
+        await self.db.commit()
         logger.info("Database initialized at %s", self._db_path)
+
+    async def _migrate_expiry_columns(self) -> None:
+        """Add expiry columns if they don't exist (migration from old schema)."""
+        cursor = await self.db.execute("PRAGMA table_info(links)")
+        columns = {row[1] for row in await cursor.fetchall()}
+
+        if "expiry_type" not in columns:
+            await self.db.execute(
+                "ALTER TABLE links ADD COLUMN expiry_type TEXT NOT NULL DEFAULT 'permanent'"
+            )
+        if "expiry_hours" not in columns:
+            await self.db.execute(
+                "ALTER TABLE links ADD COLUMN expiry_hours INTEGER"
+            )
+        if "max_clicks" not in columns:
+            await self.db.execute(
+                "ALTER TABLE links ADD COLUMN max_clicks INTEGER"
+            )
+        if "expires_at" not in columns:
+            await self.db.execute(
+                "ALTER TABLE links ADD COLUMN expires_at TEXT"
+            )
 
     async def close(self) -> None:
         """Close the database connection."""
@@ -78,14 +107,26 @@ class Database:
         return self._db
 
     async def create_link(
-        self, slug: str, url: str, title: str | None = None
+        self,
+        slug: str,
+        url: str,
+        title: str | None = None,
+        expiry_type: str = "permanent",
+        expiry_hours: int | None = None,
+        max_clicks: int | None = None,
     ) -> dict[str, Any]:
         """Insert a new shortened link."""
         now = datetime.now().isoformat()
+        expires_at = None
+        if expiry_type == "time" and expiry_hours is not None:
+            expires_at = (datetime.now() + timedelta(hours=expiry_hours)).isoformat()
+
         try:
             cursor = await self.db.execute(
-                "INSERT INTO links (slug, url, title, created_at) VALUES (?, ?, ?, ?)",
-                (slug, url, title, now),
+                """INSERT INTO links
+                (slug, url, title, created_at, expiry_type, expiry_hours, max_clicks, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (slug, url, title, now, expiry_type, expiry_hours, max_clicks, expires_at),
             )
             await self.db.commit()
             return {
@@ -95,6 +136,10 @@ class Database:
                 "title": title,
                 "created_at": now,
                 "clicks": 0,
+                "expiry_type": expiry_type,
+                "expiry_hours": expiry_hours,
+                "max_clicks": max_clicks,
+                "expires_at": expires_at,
             }
         except aiosqlite.IntegrityError as exc:
             raise ConflictError(f"Slug '{slug}' already exists") from exc
@@ -102,7 +147,9 @@ class Database:
     async def get_link_by_slug(self, slug: str) -> dict[str, Any]:
         """Retrieve a link by its slug."""
         cursor = await self.db.execute(
-            "SELECT id, slug, url, title, created_at, clicks FROM links WHERE slug = ?",
+            """SELECT id, slug, url, title, created_at, clicks,
+                      expiry_type, expiry_hours, max_clicks, expires_at
+               FROM links WHERE slug = ?""",
             (slug,),
         )
         row = await cursor.fetchone()
@@ -115,7 +162,29 @@ class Database:
             "title": row[3],
             "created_at": row[4],
             "clicks": row[5],
+            "expiry_type": row[6],
+            "expiry_hours": row[7],
+            "max_clicks": row[8],
+            "expires_at": row[9],
+            "is_expired": await self._is_link_expired(row[0], row[6], row[9], row[5], row[8]),
         }
+
+    async def _is_link_expired(
+        self,
+        link_id: int,
+        expiry_type: str,
+        expires_at: str | None,
+        clicks: int,
+        max_clicks: int | None,
+    ) -> bool:
+        """Check if a link is expired based on its expiry type."""
+        if expiry_type == "permanent":
+            return False
+        if expiry_type == "time" and expires_at is not None:
+            return datetime.now() > datetime.fromisoformat(expires_at)
+        if expiry_type == "clicks" and max_clicks is not None:
+            return clicks >= max_clicks
+        return False
 
     async def increment_clicks(self, link_id: int) -> None:
         """Increment click counter for a link."""
@@ -154,24 +223,32 @@ class Database:
         total = (await count_cursor.fetchone())[0]
 
         cursor = await self.db.execute(
-            """SELECT id, slug, url, title, created_at, clicks
+            """SELECT id, slug, url, title, created_at, clicks,
+                      expiry_type, expiry_hours, max_clicks, expires_at
                FROM links
                ORDER BY created_at DESC
                LIMIT ? OFFSET ?""",
             (limit, offset),
         )
         rows = await cursor.fetchall()
-        links = [
-            {
+        links = []
+        for r in rows:
+            is_expired = await self._is_link_expired(
+                r[0], r[6], r[9], r[5], r[8]
+            )
+            links.append({
                 "id": r[0],
                 "slug": r[1],
                 "url": r[2],
                 "title": r[3],
                 "created_at": r[4],
                 "clicks": r[5],
-            }
-            for r in rows
-        ]
+                "expiry_type": r[6],
+                "expiry_hours": r[7],
+                "max_clicks": r[8],
+                "expires_at": r[9],
+                "is_expired": is_expired,
+            })
         return links, total
 
     async def get_clicks(

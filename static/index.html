@@ -16,6 +16,8 @@
             --text-secondary: #8888a0;
             --accent: #00e59b;
             --accent-dim: #00e59b22;
+            --danger: #ff4757;
+            --warning: #ffa502;
         }
         * { box-sizing: border-box; }
         body {
@@ -31,6 +33,20 @@
             background: linear-gradient(90deg, transparent, var(--accent), transparent);
             opacity: 0.4;
         }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .badge-permanent { background: var(--accent-dim); color: var(--accent); }
+        .badge-time { background: #ffa50222; color: var(--warning); }
+        .badge-clicks { background: #ff475722; color: var(--danger); }
+        .badge-expired { background: #ff475722; color: var(--danger); }
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: var(--bg-primary); }
         ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
@@ -53,7 +69,7 @@
             <!-- Create Form -->
             <div class="p-6 rounded-lg mb-8" style="background: var(--bg-surface); border: 1px solid var(--border)">
                 <h2 class="text-lg font-semibold mb-4">Shorten a URL</h2>
-                <div class="flex gap-3">
+                <div class="flex gap-3 mb-3">
                     <input type="url" id="urlInput" placeholder="https://example.com/very/long/url" 
                         class="flex-1 px-4 py-3 rounded-lg bg-transparent border text-sm font-mono"
                         style="border-color: var(--border); color: var(--text-primary)"
@@ -61,17 +77,34 @@
                     <input type="text" id="slugInput" placeholder="custom-slug (optional)" 
                         class="w-40 px-4 py-3 rounded-lg bg-transparent border text-sm font-mono"
                         style="border-color: var(--border); color: var(--text-primary)">
+                </div>
+                <div class="flex gap-3 items-center mb-4">
+                    <select id="expiryType" onchange="onExpiryChange()"
+                        class="px-3 py-2 rounded-lg bg-transparent border text-xs font-mono"
+                        style="border-color: var(--border); color: var(--text-primary)">
+                        <option value="permanent">Permanent</option>
+                        <option value="time">Time-based</option>
+                        <option value="clicks">Click-based</option>
+                    </select>
+                    <input type="number" id="expiryHours" placeholder="Hours" min="1" 
+                        class="hidden w-28 px-3 py-2 rounded-lg bg-transparent border text-xs font-mono"
+                        style="border-color: var(--border); color: var(--text-primary)">
+                    <input type="number" id="maxClicks" placeholder="Max clicks" min="1" 
+                        class="hidden w-28 px-3 py-2 rounded-lg bg-transparent border text-xs font-mono"
+                        style="border-color: var(--border); color: var(--text-primary)">
                     <button onclick="createLink()" 
-                        class="px-6 py-3 rounded-lg font-semibold text-sm"
+                        class="ml-auto px-6 py-2 rounded-lg font-semibold text-sm"
                         style="background: var(--accent); color: var(--bg-primary)">
                         Shorten
                     </button>
                 </div>
                 <div id="resultArea" class="hidden mt-4 p-4 rounded-lg" style="background: var(--accent-dim)">
-                    <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-3 flex-wrap">
                         <span class="font-mono text-sm" style="color: var(--accent)" id="shortUrl"></span>
                         <button onclick="copyResult()" class="text-xs px-2 py-1 rounded font-mono" style="background: var(--bg-elevated); color: var(--text-secondary)">Copy</button>
+                        <button onclick="showQr()" class="text-xs px-2 py-1 rounded font-mono" style="background: var(--bg-elevated); color: var(--text-secondary)">QR</button>
                     </div>
+                    <div id="qrArea" class="hidden mt-4 flex justify-center"></div>
                 </div>
             </div>
 

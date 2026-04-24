@@ -17,3 +17,7 @@ class StorageError(ClipError):
 
 class ConflictError(ClipError):
     """Resource already exists."""
+
+
+class GoneError(ClipError):
+    """Resource has expired or been removed."""

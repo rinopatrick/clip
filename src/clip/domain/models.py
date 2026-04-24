@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime  # noqa: TC003
+from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl
 
@@ -13,6 +14,15 @@ class LinkCreateRequest(BaseModel):
     url: HttpUrl = Field(description="Original URL to shorten")
     slug: str | None = Field(default=None, description="Optional custom slug")
     title: str | None = Field(default=None, description="Optional title")
+    expiry_type: Literal["permanent", "time", "clicks"] = Field(
+        default="permanent", description="Expiry type"
+    )
+    expiry_hours: int | None = Field(
+        default=None, description="Hours until expiry (for time-based)"
+    )
+    max_clicks: int | None = Field(
+        default=None, description="Max clicks before expiry (for click-based)"
+    )
 
 
 class LinkResponse(BaseModel):
@@ -25,6 +35,11 @@ class LinkResponse(BaseModel):
     title: str | None = Field(default=None, description="Optional title")
     created_at: datetime = Field(description="Creation timestamp")
     clicks: int = Field(default=0, description="Total click count")
+    expiry_type: str = Field(default="permanent", description="Expiry type")
+    expiry_hours: int | None = Field(default=None, description="Hours until expiry")
+    max_clicks: int | None = Field(default=None, description="Max clicks before expiry")
+    expires_at: datetime | None = Field(default=None, description="Expiry timestamp")
+    is_expired: bool = Field(default=False, description="Whether link is expired")
 
 
 class ClickResponse(BaseModel):
@@ -67,3 +82,11 @@ class ClickListResponse(BaseModel):
     total: int = Field(default=0)
     offset: int = Field(default=0)
     limit: int = Field(default=50)
+
+
+class QRCodeResponse(BaseModel):
+    """QR code image response."""
+
+    slug: str = Field(description="Link slug")
+    qr_url: str = Field(description="URL to the QR code image")
+    short_url: str = Field(description="Short URL encoded in QR")
