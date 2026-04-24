@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clip — URL Shortener</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-surface: #12121a;
+            --bg-elevated: #1a1a26;
+            --border: #2a2a3a;
+            --text-primary: #e8e8ed;
+            --text-secondary: #8888a0;
+            --accent: #00e59b;
+            --accent-dim: #00e59b22;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            margin: 0;
+            min-height: 100vh;
+        }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        .glow-line {
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--accent), transparent);
+            opacity: 0.4;
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg-primary); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
+    </style>
+</head>
+<body>
+    <div class="min-h-screen flex flex-col">
+        <header class="border-b" style="border-color: var(--border); background: var(--bg-surface)">
+            <div class="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div style="color: var(--accent)" class="text-2xl font-bold font-mono tracking-tighter">clip</div>
+                    <span style="color: var(--text-secondary)" class="text-xs font-mono">url shortener</span>
+                </div>
+            </div>
+            <div class="glow-line"></div>
+        </header>
+
+        <main class="flex-1 max-w-5xl mx-auto w-full px-6 py-8">
+            <!-- Create Form -->
+            <div class="p-6 rounded-lg mb-8" style="background: var(--bg-surface); border: 1px solid var(--border)">
+                <h2 class="text-lg font-semibold mb-4">Shorten a URL</h2>
+                <div class="flex gap-3">
+                    <input type="url" id="urlInput" placeholder="https://example.com/very/long/url" 
+                        class="flex-1 px-4 py-3 rounded-lg bg-transparent border text-sm font-mono"
+                        style="border-color: var(--border); color: var(--text-primary)"
+                        onkeydown="if(event.key==='Enter')createLink()">
+                    <input type="text" id="slugInput" placeholder="custom-slug (optional)" 
+                        class="w-40 px-4 py-3 rounded-lg bg-transparent border text-sm font-mono"
+                        style="border-color: var(--border); color: var(--text-primary)">
+                    <button onclick="createLink()" 
+                        class="px-6 py-3 rounded-lg font-semibold text-sm"
+                        style="background: var(--accent); color: var(--bg-primary)">
+                        Shorten
+                    </button>
+                </div>
+                <div id="resultArea" class="hidden mt-4 p-4 rounded-lg" style="background: var(--accent-dim)">
+                    <div class="flex items-center gap-3">
+                        <span class="font-mono text-sm" style="color: var(--accent)" id="shortUrl"></span>
+                        <button onclick="copyResult()" class="text-xs px-2 py-1 rounded font-mono" style="background: var(--bg-elevated); color: var(--text-secondary)">Copy</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Links List -->
+            <div class="rounded-lg overflow-hidden" style="background: var(--bg-surface); border: 1px solid var(--border)">
+                <div class="px-6 py-4 flex items-center justify-between" style="border-bottom: 1px solid var(--border)">
+                    <span class="text-sm font-semibold">Your Links</span>
+                    <span class="text-xs font-mono" style="color: var(--text-secondary)" id="linkCount">0</span>
+                </div>
+                <div id="linksList" class="divide-y" style="border-color: var(--border)">
+                    <div class="px-6 py-8 text-center" style="color: var(--text-secondary)">
+                        <span class="text-sm">No links yet. Create one above.</span>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Stats Modal -->
+    <div id="statsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(0,0,0,0.7)">
+        <div class="w-full max-w-3xl max-h-[80vh] overflow-y-auto rounded-lg p-6" style="background: var(--bg-surface); border: 1px solid var(--border)">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold">Analytics</h3>
+                <button onclick="closeStats()" class="text-sm px-3 py-1 rounded" style="background: var(--bg-elevated); color: var(--text-secondary)">Close</button>
+            </div>
+            <div id="statsContent" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+const $ = (sel) => document.querySelector(sel);
+
+async function createLink() {
+    const url = $("#urlInput").value.trim();
+    const slug = $("#slugInput").value.trim();
+    if (!url) return;
+
+    try {
+        const resp = await fetch("/api/links", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url, slug: slug || undefined }),
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+            $("#shortUrl").textContent = data.short_url;
+            $("#resultArea").classList.remove("hidden");
+            $("#urlInput").value = "";
+            $("#slugInput").value = "";
+            fetchLinks();
+        } else {
+            alert(data.error || "Failed to create link");
+        }
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+function copyResult() {
+    navigator.clipboard.writeText($("#shortUrl").textContent);
+    const btn = event.target;
+    btn.textContent = "Copied!";
+    setTimeout(() => btn.textContent = "Copy", 1500);
+}
+
+async function fetchLinks() {
+    try {
+        const resp = await fetch("/api/links");
+        const data = await resp.json();
+        renderLinks(data.links || []);
+        $("#linkCount").textContent = data.total || 0;
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+function renderLinks(links) {
+    const container = $("#linksList");
+    if (links.length === 0) {
+        container.innerHTML = `<div class="px-6 py-8 text-center" style="color: var(--text-secondary)"><span class="text-sm">No links yet. Create one above.</span></div>`;
+        return;
+    }
+
+    container.innerHTML = links.map((link) => `
+        <div class="px-6 py-4 flex items-center gap-4" style="border-bottom: 1px solid var(--border)">
+            <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2 mb-1">
+                    <a href="${link.short_url}" target="_blank" class="font-mono text-sm font-semibold truncate" style="color: var(--accent)">${link.short_url}</a>
+                    <button onclick="copyText('${link.short_url}')" class="text-xs px-2 py-0.5 rounded font-mono opacity-0 hover:opacity-100 transition-opacity" style="background: var(--bg-elevated); color: var(--text-secondary)">Copy</button>
+                </div>
+                <div class="text-xs font-mono truncate" style="color: var(--text-secondary)">${escapeHtml(link.url)}</div>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="text-xs font-mono" style="color: var(--text-secondary)">${link.clicks} clicks</span>
+                <button onclick="showStats('${link.slug}')" class="text-xs px-3 py-1.5 rounded font-mono" style="background: var(--bg-elevated); color: var(--text-secondary)">Stats</button>
+                <button onclick="deleteLink('${link.slug}')" class="text-xs px-3 py-1.5 rounded font-mono" style="background: #ef535022; color: #ef5350">Delete</button>
+            </div>
+        </div>
+    `).join("");
+}
+
+function copyText(text) {
+    navigator.clipboard.writeText(text);
+}
+
+async function showStats(slug) {
+    try {
+        const resp = await fetch(`/api/links/${slug}/clicks`);
+        const data = await resp.json();
+        const stats = data.stats || {};
+        
+        let html = `
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                ${Object.entries(stats.devices || {}).map(([k, v]) => `
+                    <div class="p-3 rounded-lg" style="background: var(--bg-primary); border: 1px solid var(--border)">
+                        <div class="text-xs font-mono" style="color: var(--text-secondary)">${k || "Unknown"}</div>
+                        <div class="text-lg font-bold font-mono" style="color: var(--accent)">${v}</div>
+                    </div>
+                `).join("")}
+            </div>
+            <div class="mt-4">
+                <h4 class="text-sm font-semibold mb-2">Recent Clicks</h4>
+                <div class="space-y-1">
+                    ${(data.clicks || []).slice(0, 10).map((c) => `
+                        <div class="flex items-center gap-3 px-3 py-2 rounded text-xs font-mono" style="background: var(--bg-primary)">
+                            <span style="color: var(--text-secondary)">${new Date(c.clicked_at).toLocaleString()}</span>
+                            <span style="color: var(--accent)">${c.browser || "?"}</span>
+                            <span style="color: var(--text-secondary)">${c.os || "?"}</span>
+                            <span class="truncate flex-1" style="color: var(--text-secondary)">${c.referer || "direct"}</span>
+                        </div>
+                    `).join("") || '<span style="color: var(--text-secondary)">No clicks yet</span>'}
+                </div>
+            </div>
+        `;
+        $("#statsContent").innerHTML = html;
+        $("#statsModal").classList.remove("hidden");
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+function closeStats() {
+    $("#statsModal").classList.add("hidden");
+}
+
+async function deleteLink(slug) {
+    if (!confirm("Delete this link?")) return;
+    try {
+        await fetch(`/api/links/${slug}`, { method: "DELETE" });
+        fetchLinks();
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+}
+
+document.addEventListener("DOMContentLoaded", fetchLinks);
