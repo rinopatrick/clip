@@ -4,10 +4,10 @@
 ![Stack](https://img.shields.io/badge/stack-FastAPI%20%2B%20Vanilla%20JS-orange)
 ![Python](https://img.shields.io/badge/python-3.13-blue)
 
-Self-hosted URL shortener with click analytics. The free, open-source alternative to bit.ly and tinyurl.
+Self-hosted URL shortener with click analytics, smart expiry, and QR codes. The free, open-source alternative to bit.ly and tinyurl.
 
-> **What does this do?**  
-> Paste a long URL, get a short one. Share it anywhere. Track who clicked — browser, OS, device, referer. All data stays on your machine. No accounts, no cloud, no subscriptions.
+> **What does this do?**
+> Paste a long URL, get a short one. Share it anywhere. Track who clicked — browser, OS, device, referer. Set links to auto-expire after time or clicks. Generate QR codes instantly. All data stays on your machine. No accounts, no cloud, no subscriptions.
 
 > **Self-hosted by design.** Clip runs on your own machine. It is NOT a public SaaS. There is no auth and no multi-user isolation — because it is intended to run locally or behind your own firewall.
 
@@ -17,6 +17,8 @@ Self-hosted URL shortener with click analytics. The free, open-source alternativ
 
 - **One command deploy** — `docker run clip` and you're running
 - **Custom slugs** — Use your own short code or auto-generate one
+- **Smart expiry** — Choose permanent, time-based, or click-based expiration
+- **QR codes** — Generate QR codes for any short link instantly
 - **Click analytics** — Browser, OS, device, referer, timestamp
 - **Real-time dashboard** — Dark mode UI to create and manage links
 - **Auto-cleanup** — TTL-based link expiry (default 30 days)
@@ -55,10 +57,33 @@ uv run python -m clip
 
 ### Create a Link
 
+**Permanent (default):**
 ```bash
 curl -X POST http://localhost:8080/api/links \
   -H "Content-Type: application/json" \
   -d '{"url": "https://example.com/very/long/path", "slug": "mylink"}'
+```
+
+**Time-based expiry (24 hours):**
+```bash
+curl -X POST http://localhost:8080/api/links \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com",
+    "expiry_type": "time",
+    "expiry_hours": 24
+  }'
+```
+
+**Click-based expiry (max 5 clicks):**
+```bash
+curl -X POST http://localhost:8080/api/links \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com",
+    "expiry_type": "clicks",
+    "max_clicks": 5
+  }'
 ```
 
 Response:
@@ -68,7 +93,9 @@ Response:
   "slug": "mylink",
   "url": "https://example.com/very/long/path",
   "short_url": "http://localhost:8080/mylink",
-  "clicks": 0
+  "clicks": 0,
+  "expiry_type": "permanent",
+  "is_expired": false
 }
 ```
 
@@ -82,6 +109,21 @@ curl http://localhost:8080/api/links
 
 ```bash
 curl http://localhost:8080/api/links/mylink/clicks
+```
+
+### Get QR Code
+
+```bash
+curl http://localhost:8080/api/links/mylink/qr
+```
+
+Response:
+```json
+{
+  "slug": "mylink",
+  "qr_url": "https://chart.googleapis.com/chart?cht=qr&chs=300x300&...",
+  "short_url": "http://localhost:8080/mylink"
+}
 ```
 
 ### Delete a Link
@@ -107,6 +149,7 @@ curl -v http://localhost:8080/mylink
 | GET | `/api/links/{slug}` | Get link details |
 | DELETE | `/api/links/{slug}` | Delete a link |
 | GET | `/api/links/{slug}/clicks` | Get click analytics |
+| GET | `/api/links/{slug}/qr` | Get QR code image URL |
 | GET | `/{slug}` | Redirect to original URL |
 | GET | `/health` | Service health check |
 
