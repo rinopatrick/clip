@@ -1,3 +1,5 @@
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+
 # Clip
 
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -213,3 +215,13 @@ MIT
 ---
 
 **Clip** — *Shorten URLs without leaving your machine.*
+
+## Production-readiness status
+
+Current state: **engineering sample / pre-production**.
+
+Recommended next steps:
+1. Add CI checks (tests + lint) on every push/PR
+2. Add release/versioning policy
+3. Add deployment/runtime hardening docs
+4. Add monitoring and operational runbook
