@@ -14,6 +14,7 @@ from clip.exceptions import ConflictError, GoneError
 
 if TYPE_CHECKING:
     from clip.adapters.database import Database
+    from clip.domain.expiry import LinkExpiry
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +52,8 @@ class ClipService:
         url: str,
         slug: str | None = None,
         title: str | None = None,
-        expiry_type: str = "permanent",
-        expiry_hours: int | None = None,
-        max_clicks: int | None = None,
+        *,
+        expiry: LinkExpiry | None = None,
     ) -> dict[str, Any]:
         """Create a shortened link."""
         if slug:
@@ -65,16 +65,14 @@ class ClipService:
                 slug = generate_slug()
                 try:
                     return await self._db.create_link(
-                        slug, url, title, expiry_type, expiry_hours, max_clicks
+                        slug, url, title, expiry=expiry
                     )
                 except ConflictError:
                     if attempt == max_attempts:
                         raise
                     logger.warning("Slug collision, retrying (%d/%d)", attempt, max_attempts)
 
-        return await self._db.create_link(
-            slug, url, title, expiry_type, expiry_hours, max_clicks
-        )
+        return await self._db.create_link(slug, url, title, expiry=expiry)
 
     async def get_link(self, slug: str) -> dict[str, Any]:
         """Get link by slug, checking expiry."""

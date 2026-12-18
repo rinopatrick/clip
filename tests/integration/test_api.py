@@ -87,7 +87,10 @@ async def test_create_link_with_time_expiry(client: AsyncClient) -> None:
     data = resp.json()
     assert data["expiry_type"] == "time"
     assert data["expiry_hours"] == 24
-    assert data["expires_at"] is not None
+    duration = datetime.fromisoformat(data["expires_at"]) - datetime.fromisoformat(
+        data["created_at"]
+    )
+    assert duration.total_seconds() == pytest.approx(24 * 3600, abs=1)
 
 
 @pytest.mark.asyncio
@@ -226,3 +229,28 @@ async def test_redirect_nonexistent(client: AsyncClient) -> None:
     """Redirecting a non-existent slug returns 404."""
     resp = await client.get("/nonexistent")
     assert resp.status_code == 404
+
+
+
+@pytest.mark.asyncio
+async def test_click_limit_allows_exact_number_of_redirects(client: AsyncClient) -> None:
+    created = await client.post(
+        "/api/links",
+        json={
+            "url": "https://example.com/target",
+            "slug": "twoclicks",
+            "expiry_type": "clicks",
+            "max_clicks": 2,
+        },
+    )
+    assert created.status_code == 200
+
+    for _ in range(2):
+        response = await client.get("/twoclicks", follow_redirects=False)
+        assert response.status_code == 302
+        assert response.headers["location"] == "https://example.com/target"
+
+    assert (await client.get("/twoclicks", follow_redirects=False)).status_code == 410
+    links = (await client.get("/api/links")).json()["links"]
+    assert links[0]["clicks"] == 2
+    assert links[0]["is_expired"] is True

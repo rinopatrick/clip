@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from clip.adapters.database import Database
 from clip.config import Settings
+from clip.domain.expiry import LinkExpiry
 from clip.domain.models import (
     LinkCreateRequest,
     LinkListResponse,
@@ -96,9 +97,11 @@ async def create_link(payload: LinkCreateRequest) -> LinkResponse:
         url=str(payload.url),
         slug=payload.slug,
         title=payload.title,
-        expiry_type=payload.expiry_type,
-        expiry_hours=payload.expiry_hours,
-        max_clicks=payload.max_clicks,
+        expiry=LinkExpiry(
+            expiry_type=payload.expiry_type,
+            expiry_hours=payload.expiry_hours,
+            max_clicks=payload.max_clicks,
+        ),
     )
     return _link_response(result)
 
