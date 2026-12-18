@@ -2,19 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from clip.adapters.database import Database
-from clip.api.routes import app
-from clip.config import Settings
+from clip.api.routes import app, db as app_db
 
 
 @pytest_asyncio.fixture(autouse=True)
 async def setup_db() -> None:
     """Use in-memory database for integration tests."""
-    from clip.api.routes import db as app_db, clip_service
     # Reconfigure with in-memory DB
     app_db._db_path = ":memory:"
     app_db._db = None
@@ -88,7 +87,10 @@ async def test_create_link_with_time_expiry(client: AsyncClient) -> None:
     data = resp.json()
     assert data["expiry_type"] == "time"
     assert data["expiry_hours"] == 24
-    assert data["expires_at"] is not None
+    duration = datetime.fromisoformat(data["expires_at"]) - datetime.fromisoformat(
+        data["created_at"]
+    )
+    assert duration.total_seconds() == pytest.approx(24 * 3600, abs=1)
 
 
 @pytest.mark.asyncio
@@ -138,7 +140,6 @@ async def test_redirect_and_click_tracking(client: AsyncClient) -> None:
 @pytest.mark.asyncio
 async def test_expired_time_link_returns_410(client: AsyncClient) -> None:
     """Expired time-based link returns 410 Gone."""
-    from clip.api.routes import db as app_db
     create_resp = await client.post("/api/links", json={
         "url": "https://example.com",
         "slug": "expired",
@@ -148,7 +149,6 @@ async def test_expired_time_link_returns_410(client: AsyncClient) -> None:
     assert create_resp.status_code == 200
 
     # Backdate the expiry
-    from datetime import datetime, timedelta
     old_time = (datetime.now() - timedelta(hours=2)).isoformat()
     await app_db.db.execute(
         "UPDATE links SET expires_at = ? WHERE slug = ?",
@@ -163,7 +163,6 @@ async def test_expired_time_link_returns_410(client: AsyncClient) -> None:
 @pytest.mark.asyncio
 async def test_expired_click_link_returns_410(client: AsyncClient) -> None:
     """Click-exhausted link returns 410 Gone."""
-    from clip.api.routes import db as app_db
     create_resp = await client.post("/api/links", json={
         "url": "https://example.com",
         "slug": "clickgone",
@@ -230,3 +229,28 @@ async def test_redirect_nonexistent(client: AsyncClient) -> None:
     """Redirecting a non-existent slug returns 404."""
     resp = await client.get("/nonexistent")
     assert resp.status_code == 404
+
+
+
+@pytest.mark.asyncio
+async def test_click_limit_allows_exact_number_of_redirects(client: AsyncClient) -> None:
+    created = await client.post(
+        "/api/links",
+        json={
+            "url": "https://example.com/target",
+            "slug": "twoclicks",
+            "expiry_type": "clicks",
+            "max_clicks": 2,
+        },
+    )
+    assert created.status_code == 200
+
+    for _ in range(2):
+        response = await client.get("/twoclicks", follow_redirects=False)
+        assert response.status_code == 302
+        assert response.headers["location"] == "https://example.com/target"
+
+    assert (await client.get("/twoclicks", follow_redirects=False)).status_code == 410
+    links = (await client.get("/api/links")).json()["links"]
+    assert links[0]["clicks"] == 2
+    assert links[0]["is_expired"] is True

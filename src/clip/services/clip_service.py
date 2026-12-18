@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import secrets
 import string
-from datetime import datetime, timedelta
+import urllib.parse
 from typing import TYPE_CHECKING, Any
 
 from user_agents import parse
@@ -14,6 +14,7 @@ from clip.exceptions import ConflictError, GoneError
 
 if TYPE_CHECKING:
     from clip.adapters.database import Database
+    from clip.domain.expiry import LinkExpiry
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +52,8 @@ class ClipService:
         url: str,
         slug: str | None = None,
         title: str | None = None,
-        expiry_type: str = "permanent",
-        expiry_hours: int | None = None,
-        max_clicks: int | None = None,
+        *,
+        expiry: LinkExpiry | None = None,
     ) -> dict[str, Any]:
         """Create a shortened link."""
         if slug:
@@ -65,16 +65,14 @@ class ClipService:
                 slug = generate_slug()
                 try:
                     return await self._db.create_link(
-                        slug, url, title, expiry_type, expiry_hours, max_clicks
+                        slug, url, title, expiry=expiry
                     )
                 except ConflictError:
                     if attempt == max_attempts:
                         raise
                     logger.warning("Slug collision, retrying (%d/%d)", attempt, max_attempts)
 
-        return await self._db.create_link(
-            slug, url, title, expiry_type, expiry_hours, max_clicks
-        )
+        return await self._db.create_link(slug, url, title, expiry=expiry)
 
     async def get_link(self, slug: str) -> dict[str, Any]:
         """Get link by slug, checking expiry."""
@@ -129,6 +127,5 @@ class ClipService:
         """Get the QR code URL for a link."""
         short_url = f"{self._base_url}/{slug}"
         # Generate QR code using Google's chart API (free, no deps)
-        import urllib.parse
-        encoded = urllib.parse.quote(short_url, safe='')
+        encoded = urllib.parse.quote(short_url, safe="")
         return f"https://chart.googleapis.com/chart?cht=qr&chs=300x300&chld=H|0&chl={encoded}"

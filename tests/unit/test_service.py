@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 import pytest_asyncio
 
+from clip.domain.expiry import LinkExpiry
 from clip.exceptions import GoneError
 from clip.services.clip_service import ClipService, generate_slug, parse_user_agent
 
@@ -65,8 +66,7 @@ async def test_create_link_with_time_expiry(svc: ClipService) -> None:
     result = await svc.create_link(
         url="https://example.com",
         slug="timeexp",
-        expiry_type="time",
-        expiry_hours=24,
+        expiry=LinkExpiry(expiry_type="time", expiry_hours=24),
     )
     assert result["expiry_type"] == "time"
     assert result["expiry_hours"] == 24
@@ -79,8 +79,7 @@ async def test_create_link_with_click_expiry(svc: ClipService) -> None:
     result = await svc.create_link(
         url="https://example.com",
         slug="clickexp",
-        expiry_type="clicks",
-        max_clicks=5,
+        expiry=LinkExpiry(expiry_type="clicks", max_clicks=5),
     )
     assert result["expiry_type"] == "clicks"
     assert result["max_clicks"] == 5
@@ -101,8 +100,7 @@ async def test_expired_time_link_raises_gone(svc: ClipService) -> None:
     await svc.create_link(
         url="https://example.com",
         slug="expired",
-        expiry_type="time",
-        expiry_hours=1,
+        expiry=LinkExpiry(expiry_type="time", expiry_hours=1),
     )
     # Simulate expiry by backdating
     old_time = (datetime.now() - timedelta(hours=2)).isoformat()
@@ -122,8 +120,7 @@ async def test_expired_click_link_raises_gone(svc: ClipService) -> None:
     await svc.create_link(
         url="https://example.com",
         slug="clickgone",
-        expiry_type="clicks",
-        max_clicks=2,
+        expiry=LinkExpiry(expiry_type="clicks", max_clicks=2),
     )
     link = await svc.get_link("clickgone")
     # Simulate 2 clicks
