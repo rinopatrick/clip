@@ -8,7 +8,7 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from clip.api.routes import app, db as app_db
+from clip.api.routes import STATIC_DIR, app, db as app_db
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -254,3 +254,39 @@ async def test_click_limit_allows_exact_number_of_redirects(client: AsyncClient)
     links = (await client.get("/api/links")).json()["links"]
     assert links[0]["clicks"] == 2
     assert links[0]["is_expired"] is True
+
+
+@pytest.mark.asyncio
+async def test_homepage_javascript_is_served_as_a_static_asset(client: AsyncClient) -> None:
+    home = await client.get("/")
+    assert home.status_code == 200
+    assert '<script src="/app.js">' in home.text
+
+    script = await client.get("/app.js")
+    assert script.status_code == 200
+    assert script.headers["content-type"].split(";")[0] in {
+        "text/javascript",
+        "application/javascript",
+    }
+    assert script.content == (STATIC_DIR / "app.js").read_bytes()
+
+
+@pytest.mark.asyncio
+async def test_asset_route_does_not_shadow_short_links_or_reserved_api(
+    client: AsyncClient,
+) -> None:
+    create = await client.post(
+        "/api/links", json={"url": "https://example.com", "slug": "app-js"}
+    )
+    assert create.status_code == 200
+
+    link = await client.get("/app-js", follow_redirects=False)
+    assert link.status_code == 302
+    assert link.headers["location"] == "https://example.com/"
+    assert (await client.get("/api/links/app-js")).json()["clicks"] == 1
+    assert (await client.get("/health")).json() == {"status": "healthy"}
+
+    openapi = await client.get("/openapi.json")
+    assert openapi.status_code == 200
+    assert "/api/links" in openapi.json()["paths"]
+    assert "/app.js" not in openapi.json()["paths"]
