@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from clip.adapters.database import Database
@@ -31,6 +31,7 @@ db = Database(settings)
 clip_service = ClipService(db, base_url=settings.base_url, max_slug_length=settings.max_slug_length)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent.parent.parent / "static"
+FRONTEND_SCRIPT = STATIC_DIR / "app.js"
 
 
 @asynccontextmanager
@@ -167,6 +168,14 @@ async def get_clicks(
         "limit": limit,
         "stats": stats,
     }
+
+
+# Register the dashboard script before /{slug}; the root static mount comes last.
+if FRONTEND_SCRIPT.is_file():
+
+    @app.get("/app.js", include_in_schema=False)
+    async def frontend_script() -> FileResponse:
+        return FileResponse(FRONTEND_SCRIPT)
 
 
 # ── Redirect ─────────────────────────────────────────────────────────
