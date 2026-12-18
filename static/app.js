@@ -33,6 +33,7 @@ async function createLink() {
         if (resp.ok) {
             $("#shortUrl").textContent = data.short_url;
             $("#shortUrl").dataset.slug = data.slug;
+            $("#copyResultStatus").textContent = "";
             $("#resultArea").classList.remove("hidden");
             $("#qrArea").classList.add("hidden");
             $("#urlInput").value = "";
@@ -48,11 +49,32 @@ async function createLink() {
     }
 }
 
-function copyResult() {
-    navigator.clipboard.writeText($("#shortUrl").textContent);
-    const btn = event.target;
-    btn.textContent = "Copied!";
-    setTimeout(() => btn.textContent = "Copy", 1500);
+async function copyShortLink(link, button, status) {
+    const text = link.textContent.trim();
+    if (!text) {
+        status.textContent = "No short link to copy.";
+        return;
+    }
+
+    button.disabled = true;
+    status.textContent = "";
+    try {
+        await navigator.clipboard.writeText(text);
+        status.textContent = "Copied!";
+    } catch {
+        const selection = window.getSelection();
+        if (selection) {
+            const range = document.createRange();
+            range.selectNodeContents(link);
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+        status.textContent = selection && selection.toString() === text
+            ? "Link selected. Copy it manually."
+            : "Couldn't copy automatically. Select and copy the link.";
+    } finally {
+        button.disabled = false;
+    }
 }
 
 async function showQr() {
@@ -110,7 +132,8 @@ function renderLinks(links) {
                 <div class="flex items-center gap-2 mb-1 flex-wrap">
                     <a href="${link.short_url}" target="_blank" class="font-mono text-sm font-semibold truncate" style="color: ${link.is_expired ? 'var(--text-secondary)' : 'var(--accent)'}; text-decoration: ${link.is_expired ? 'line-through' : 'none'}">${link.short_url}</a>
                     ${getExpiryBadge(link)}
-                    <button onclick="copyText('${link.short_url}')" class="text-xs px-2 py-0.5 rounded font-mono opacity-0 hover:opacity-100 transition-opacity" style="background: var(--bg-elevated); color: var(--text-secondary)">Copy</button>
+                    <button type="button" data-copy-link class="text-xs px-2 py-0.5 rounded font-mono" style="background: var(--bg-elevated); color: var(--text-secondary)">Copy</button>
+                    <span class="text-xs" data-copy-status role="status" style="color: var(--text-secondary)"></span>
                 </div>
                 <div class="text-xs font-mono truncate" style="color: var(--text-secondary)">${escapeHtml(link.url)}</div>
             </div>
@@ -121,10 +144,6 @@ function renderLinks(links) {
             </div>
         </div>
     `).join("");
-}
-
-function copyText(text) {
-    navigator.clipboard.writeText(text);
 }
 
 async function showStats(slug) {
@@ -182,5 +201,16 @@ function escapeHtml(str) {
     div.textContent = str;
     return div.innerHTML;
 }
+
+$("#copyResultButton").addEventListener("click", (e) => {
+    void copyShortLink($("#shortUrl"), e.currentTarget, $("#copyResultStatus"));
+});
+
+$("#linksList").addEventListener("click", (e) => {
+    const button = e.target.closest("[data-copy-link]");
+    if (!button) return;
+    const row = button.parentElement;
+    void copyShortLink(row.querySelector("a"), button, row.querySelector("[data-copy-status]"));
+});
 
 document.addEventListener("DOMContentLoaded", fetchLinks);
