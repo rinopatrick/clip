@@ -101,7 +101,8 @@
                 <div id="resultArea" class="hidden mt-4 p-4 rounded-lg" style="background: var(--accent-dim)">
                     <div class="flex items-center gap-3 flex-wrap">
                         <span class="font-mono text-sm" style="color: var(--accent)" id="shortUrl"></span>
-                        <button onclick="copyResult()" class="text-xs px-2 py-1 rounded font-mono" style="background: var(--bg-elevated); color: var(--text-secondary)">Copy</button>
+                        <button type="button" id="copyResultButton" class="text-xs px-2 py-1 rounded font-mono" style="background: var(--bg-elevated); color: var(--text-secondary)">Copy</button>
+                        <span id="copyResultStatus" class="text-xs" role="status" style="color: var(--text-secondary)"></span>
                         <button onclick="showQr()" class="text-xs px-2 py-1 rounded font-mono" style="background: var(--bg-elevated); color: var(--text-secondary)">QR</button>
                     </div>
                     <div id="qrArea" class="hidden mt-4 flex justify-center"></div>
