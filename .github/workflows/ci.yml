@@ -10,15 +10,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - name: Install
-        run: |
-          python -m pip install --upgrade pip
-          if [ -f pyproject.toml ]; then pip install -e . || pip install -e ".[dev]"; fi
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-      - name: Lint (optional)
-        run: |
-          if command -v ruff >/dev/null 2>&1; then ruff check .; fi
-      - name: Tests (optional)
-        run: |
-          if [ -d tests ]; then python -m pytest -q; fi
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v5
+      - name: Install locked dependencies
+        id: dependencies
+        run: uv sync --locked --dev
+      - name: Lint
+        run: uv run --locked --no-sync ruff check --no-fix .
+      - name: Tests
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: uv run --locked --no-sync pytest -q
