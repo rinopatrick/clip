@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import aiosqlite
 
+from clip.domain.expiry import LinkExpiry
 from clip.exceptions import ConflictError, NotFoundError, StorageError
 
 if TYPE_CHECKING:
@@ -111,22 +112,25 @@ class Database:
         slug: str,
         url: str,
         title: str | None = None,
-        expiry_type: str = "permanent",
-        expiry_hours: int | None = None,
-        max_clicks: int | None = None,
+        *,
+        expiry: LinkExpiry | None = None,
     ) -> dict[str, Any]:
         """Insert a new shortened link."""
+        expiry = expiry if expiry is not None else LinkExpiry()
         now = datetime.now().isoformat()
         expires_at = None
-        if expiry_type == "time" and expiry_hours is not None:
-            expires_at = (datetime.now() + timedelta(hours=expiry_hours)).isoformat()
+        if expiry.expiry_type == "time" and expiry.expiry_hours is not None:
+            expires_at = (datetime.now() + timedelta(hours=expiry.expiry_hours)).isoformat()
 
         try:
             cursor = await self.db.execute(
                 """INSERT INTO links
                 (slug, url, title, created_at, expiry_type, expiry_hours, max_clicks, expires_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (slug, url, title, now, expiry_type, expiry_hours, max_clicks, expires_at),
+                (
+                    slug, url, title, now, expiry.expiry_type,
+                    expiry.expiry_hours, expiry.max_clicks, expires_at,
+                ),
             )
             await self.db.commit()
             return {
@@ -136,9 +140,9 @@ class Database:
                 "title": title,
                 "created_at": now,
                 "clicks": 0,
-                "expiry_type": expiry_type,
-                "expiry_hours": expiry_hours,
-                "max_clicks": max_clicks,
+                "expiry_type": expiry.expiry_type,
+                "expiry_hours": expiry.expiry_hours,
+                "max_clicks": expiry.max_clicks,
                 "expires_at": expires_at,
             }
         except aiosqlite.IntegrityError as exc:
@@ -166,12 +170,11 @@ class Database:
             "expiry_hours": row[7],
             "max_clicks": row[8],
             "expires_at": row[9],
-            "is_expired": await self._is_link_expired(row[0], row[6], row[9], row[5], row[8]),
+            "is_expired": await self._is_link_expired(row[6], row[9], row[5], row[8]),
         }
 
     async def _is_link_expired(
         self,
-        link_id: int,
         expiry_type: str,
         expires_at: str | None,
         clicks: int,
@@ -233,9 +236,7 @@ class Database:
         rows = await cursor.fetchall()
         links = []
         for r in rows:
-            is_expired = await self._is_link_expired(
-                r[0], r[6], r[9], r[5], r[8]
-            )
+            is_expired = await self._is_link_expired(r[6], r[9], r[5], r[8])
             links.append({
                 "id": r[0],
                 "slug": r[1],
