@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import secrets
 import string
-from datetime import datetime, timedelta
+import urllib.parse
 from typing import TYPE_CHECKING, Any
 
 from user_agents import parse
@@ -129,6 +129,5 @@ class ClipService:
         """Get the QR code URL for a link."""
         short_url = f"{self._base_url}/{slug}"
         # Generate QR code using Google's chart API (free, no deps)
-        import urllib.parse
-        encoded = urllib.parse.quote(short_url, safe='')
+        encoded = urllib.parse.quote(short_url, safe="")
         return f"https://chart.googleapis.com/chart?cht=qr&chs=300x300&chld=H|0&chl={encoded}"

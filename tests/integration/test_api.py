@@ -2,19 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from clip.adapters.database import Database
-from clip.api.routes import app
-from clip.config import Settings
+from clip.api.routes import app, db as app_db
 
 
 @pytest_asyncio.fixture(autouse=True)
 async def setup_db() -> None:
     """Use in-memory database for integration tests."""
-    from clip.api.routes import db as app_db, clip_service
     # Reconfigure with in-memory DB
     app_db._db_path = ":memory:"
     app_db._db = None
@@ -138,7 +137,6 @@ async def test_redirect_and_click_tracking(client: AsyncClient) -> None:
 @pytest.mark.asyncio
 async def test_expired_time_link_returns_410(client: AsyncClient) -> None:
     """Expired time-based link returns 410 Gone."""
-    from clip.api.routes import db as app_db
     create_resp = await client.post("/api/links", json={
         "url": "https://example.com",
         "slug": "expired",
@@ -148,7 +146,6 @@ async def test_expired_time_link_returns_410(client: AsyncClient) -> None:
     assert create_resp.status_code == 200
 
     # Backdate the expiry
-    from datetime import datetime, timedelta
     old_time = (datetime.now() - timedelta(hours=2)).isoformat()
     await app_db.db.execute(
         "UPDATE links SET expires_at = ? WHERE slug = ?",
@@ -163,7 +160,6 @@ async def test_expired_time_link_returns_410(client: AsyncClient) -> None:
 @pytest.mark.asyncio
 async def test_expired_click_link_returns_410(client: AsyncClient) -> None:
     """Click-exhausted link returns 410 Gone."""
-    from clip.api.routes import db as app_db
     create_resp = await client.post("/api/links", json={
         "url": "https://example.com",
         "slug": "clickgone",

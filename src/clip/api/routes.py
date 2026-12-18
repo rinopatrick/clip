@@ -138,7 +138,7 @@ async def delete_link(slug: str) -> dict[str, str]:
 @app.get("/api/links/{slug}/qr")
 async def get_qr_code(slug: str) -> QRCodeResponse:
     """Get QR code for a shortened link."""
-    link = await clip_service.get_link(slug)
+    await clip_service.get_link(slug)
     qr_url = await clip_service.get_qr_code_url(slug)
     return QRCodeResponse(
         slug=slug,

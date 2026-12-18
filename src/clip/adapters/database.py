@@ -166,12 +166,11 @@ class Database:
             "expiry_hours": row[7],
             "max_clicks": row[8],
             "expires_at": row[9],
-            "is_expired": await self._is_link_expired(row[0], row[6], row[9], row[5], row[8]),
+            "is_expired": await self._is_link_expired(row[6], row[9], row[5], row[8]),
         }
 
     async def _is_link_expired(
         self,
-        link_id: int,
         expiry_type: str,
         expires_at: str | None,
         clicks: int,
@@ -233,9 +232,7 @@ class Database:
         rows = await cursor.fetchall()
         links = []
         for r in rows:
-            is_expired = await self._is_link_expired(
-                r[0], r[6], r[9], r[5], r[8]
-            )
+            is_expired = await self._is_link_expired(r[6], r[9], r[5], r[8])
             links.append({
                 "id": r[0],
                 "slug": r[1],
