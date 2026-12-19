@@ -146,10 +146,20 @@ function renderLinks(links) {
     `).join("");
 }
 
+let statsRequest = 0;
+
 async function showStats(slug) {
+    const dialog = $("#statsModal");
+    const content = $("#statsContent");
+    const request = ++statsRequest;
+    content.textContent = "Loading analytics…";
+    if (!dialog.open) dialog.showModal();
+
     try {
         const resp = await fetch(`/api/links/${slug}/clicks`);
+        if (!resp.ok) throw new Error("Analytics request failed");
         const data = await resp.json();
+        if (!dialog.open || request !== statsRequest) return;
         const stats = data.stats || {};
 
         let html = `
@@ -175,15 +185,16 @@ async function showStats(slug) {
                 </div>
             </div>
         `;
-        $("#statsContent").innerHTML = html;
-        $("#statsModal").classList.remove("hidden");
-    } catch (err) {
-        console.error(err);
+        content.innerHTML = html;
+    } catch {
+        if (dialog.open && request === statsRequest) {
+            content.textContent = "Couldn’t load analytics. Close and try again.";
+        }
     }
 }
 
 function closeStats() {
-    $("#statsModal").classList.add("hidden");
+    $("#statsModal").close();
 }
 
 async function deleteLink(slug) {
