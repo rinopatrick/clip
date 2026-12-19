@@ -2,11 +2,28 @@ const $ = (sel) => document.querySelector(sel);
 
 function onExpiryChange() {
     const type = $("#expiryType").value;
-    $("#expiryHours").classList.toggle("hidden", type !== "time");
-    $("#maxClicks").classList.toggle("hidden", type !== "clicks");
+    for (const [input, active] of [
+        [$("#expiryHours"), type === "time"],
+        [$("#maxClicks"), type === "clicks"],
+    ]) {
+        input.classList.toggle("hidden", !active);
+        input.disabled = !active;
+    }
 }
 
-async function createLink() {
+let creatingLink = false;
+let createFormRevision = 0;
+
+async function createLink(event) {
+    event.preventDefault();
+    if (creatingLink) return;
+
+    const form = event.currentTarget;
+    const submit = $("#createButton");
+    const status = $("#createStatus");
+    const error = $("#createError");
+    const focusOnSubmit = document.activeElement;
+    const revisionOnSubmit = createFormRevision;
     const url = $("#urlInput").value.trim();
     const slug = $("#slugInput").value.trim();
     const expiryType = $("#expiryType").value;
@@ -15,14 +32,14 @@ async function createLink() {
 
     if (!url) return;
 
-    const payload = {
-        url,
-        slug: slug || undefined,
-        expiry_type: expiryType,
-    };
+    const payload = { url, slug: slug || undefined, expiry_type: expiryType };
     if (expiryType === "time" && expiryHours) payload.expiry_hours = expiryHours;
     if (expiryType === "clicks" && maxClicks) payload.max_clicks = maxClicks;
 
+    creatingLink = true;
+    submit.setAttribute("aria-disabled", "true");
+    status.textContent = "Shortening…";
+    error.textContent = "";
     try {
         const resp = await fetch("/api/links", {
             method: "POST",
@@ -30,22 +47,35 @@ async function createLink() {
             body: JSON.stringify(payload),
         });
         const data = await resp.json();
-        if (resp.ok) {
-            $("#shortUrl").textContent = data.short_url;
-            $("#shortUrl").dataset.slug = data.slug;
-            $("#copyResultStatus").textContent = "";
-            $("#resultArea").classList.remove("hidden");
-            $("#qrArea").classList.add("hidden");
+        if (!resp.ok) {
+            status.textContent = "";
+            error.textContent = typeof data.error === "string" && data.error
+                ? data.error : "Couldn’t create the link. Try again.";
+            return;
+        }
+
+        $("#shortUrl").textContent = data.short_url;
+        $("#shortUrl").dataset.slug = data.slug;
+        $("#copyResultStatus").textContent = "";
+        $("#resultArea").classList.remove("hidden");
+        $("#qrArea").classList.add("hidden");
+        status.textContent = "Short link created.";
+        if (createFormRevision === revisionOnSubmit) {
             $("#urlInput").value = "";
             $("#slugInput").value = "";
             $("#expiryHours").value = "";
             $("#maxClicks").value = "";
-            fetchLinks();
-        } else {
-            alert(data.error || "Failed to create link");
+            if (document.hasFocus() && form.contains(focusOnSubmit) && document.activeElement === focusOnSubmit) {
+                $("#copyResultButton").focus();
+            }
         }
-    } catch (err) {
-        console.error(err);
+        void fetchLinks();
+    } catch {
+        status.textContent = "";
+        error.textContent = "Couldn’t create the link. Try again.";
+    } finally {
+        creatingLink = false;
+        submit.removeAttribute("aria-disabled");
     }
 }
 
@@ -223,5 +253,14 @@ $("#linksList").addEventListener("click", (e) => {
     const row = button.parentElement;
     void copyShortLink(row.querySelector("a"), button, row.querySelector("[data-copy-status]"));
 });
+
+const createForm = $("#createForm");
+createForm.addEventListener("submit", createLink);
+createForm.addEventListener("input", () => { createFormRevision++; });
+$("#expiryType").addEventListener("change", () => {
+    createFormRevision++;
+    onExpiryChange();
+});
+onExpiryChange();
 
 document.addEventListener("DOMContentLoaded", fetchLinks);
