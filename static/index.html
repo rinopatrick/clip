@@ -47,6 +47,18 @@
         .badge-time { background: #ffa50222; color: var(--warning); }
         .badge-clicks { background: #ff475722; color: var(--danger); }
         .badge-expired { background: #ff475722; color: var(--danger); }
+        #statsModal {
+            width: min(48rem, calc(100% - 2rem));
+            max-height: 80vh;
+            overflow-y: auto;
+            margin: auto;
+            padding: 0;
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            background: var(--bg-surface);
+            color: var(--text-primary);
+        }
+        #statsModal::backdrop { background: rgba(0, 0, 0, 0.7); }
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: var(--bg-primary); }
         ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
@@ -125,15 +137,15 @@
     </div>
 
     <!-- Stats Modal -->
-    <div id="statsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(0,0,0,0.7)">
-        <div class="w-full max-w-3xl max-h-[80vh] overflow-y-auto rounded-lg p-6" style="background: var(--bg-surface); border: 1px solid var(--border)">
+    <dialog id="statsModal" aria-labelledby="statsHeading">
+        <div class="p-6">
             <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-semibold">Analytics</h3>
-                <button onclick="closeStats()" class="text-sm px-3 py-1 rounded" style="background: var(--bg-elevated); color: var(--text-secondary)">Close</button>
+                <h3 id="statsHeading" class="text-lg font-semibold">Analytics</h3>
+                <button type="button" autofocus onclick="closeStats()" class="text-sm px-3 py-1 rounded" style="background: var(--bg-elevated); color: var(--text-secondary)">Close</button>
             </div>
             <div id="statsContent" class="space-y-4"></div>
         </div>
-    </div>
+    </dialog>
 
     <script src="/app.js"></script>
 </body>
